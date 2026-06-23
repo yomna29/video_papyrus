@@ -1,0 +1,23 @@
+# requirements.txt — Papyrus Video Pipeline
+# ─────────────────────────────────────────
+# Core rendering
+manim>=0.18.0
+
+# PyTorch (pinned for compatibility with torchvision)
+torch==2.5.1
+torchvision==0.20.1
+
+# TTS
+habibi-tts          # pip install habibi-tts  (installs F5-TTS as dependency)
+soundfile>=0.12.1
+numpy>=1.24.0
+
+# Video composition (FFmpeg must be installed system-wide)
+# Ubuntu: sudo apt install ffmpeg
+# macOS:  brew install ffmpeg
+
+# Optional: phoneme mode
+# epitran             # pip install epitran  (only if use_phonemes=True)
+
+# Dev / testing
+pytest

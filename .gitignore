@@ -1,0 +1,40 @@
+# Python caches
+__pycache__/
+*.py[cod]
+
+# Local environments
+.venv/
+venv/
+env/
+video_env/
+Namaa_tts/
+audio_gen/Namaa_tts/
+
+# Secrets and local config
+.env
+*.env
+
+# Model/download caches
+models_cache/
+audio_gen/models_cache/
+**/models_cache/
+
+# Generated media and render outputs
+papyrus_output/
+audio_gen/papyrus_output/
+**/papyrus_output/
+audio_gen/evals/
+evals/
+outputs_*/
+**/media/
+**/chunks/
+**/outputs/
+*.mp4
+*.wav
+
+# Archives and temporary files
+*.zip
+*.tmp
+*.log
+
+*.egg-info/
