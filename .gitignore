@@ -13,6 +13,7 @@ audio_gen/Namaa_tts/
 # Secrets and local config
 .env
 *.env
+!video_generation/.env
 
 # Model/download caches
 models_cache/

@@ -55,8 +55,8 @@ class CompositorConfig:
     sample_rate: int = 24000
 
     # Transitions
-    transition: Literal["none", "fade"] = "none"
-    fade_duration: float = 0.5          # seconds, only used when transition="fade"
+    transition: Literal["none", "fade"] = "fade"
+    fade_duration: float = 0.3          # seconds, only used when transition="fade"
 
     # Padding
     # Extra silence added at end of each slide's audio (breathing room)

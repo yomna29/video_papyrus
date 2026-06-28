@@ -500,13 +500,15 @@ if __name__ == "__main__":
                         help="Path to reference audio file for voice cloning")
     parser.add_argument("--ref-text",  type=str, default=None,
                         help="Transcript of reference audio")
-    parser.add_argument("--tts-backend", type=str, default="namaa_dahih_lora",
-                        choices=["namaa_dahih_lora", "namaa", "habibi"],
-                        help="TTS backend. Default uses audio_gen Namaa Dahih LoRA.")
+    parser.add_argument("--tts-backend", type=str, default="ali_chatterbox_dahih_lora",
+                        choices=["ali_chatterbox_dahih_lora", "namaa_dahih_lora", "namaa", "habibi"],
+                        help="TTS backend. Default uses AliAbdallah Chatterbox plus Dahih LoRA.")
     parser.add_argument("--device", type=str, default="",
                         help="TTS device: cuda, cpu, or empty for auto")
+    parser.add_argument("--tts-model-cache-dir", type=str, default=None,
+                        help="Existing Hugging Face/model cache directory for TTS backends.")
     parser.add_argument("--namaa-finetuned", action=argparse.BooleanOptionalAction, default=True,
-                        help="Use the AliAbdallah fine-tuned Namaa checkpoint")
+                        help="Use the AliAbdallah fine-tuned Chatterbox checkpoint")
     parser.add_argument("--namaa-checkpoint-path", type=str, default="",
                         help="Local Namaa fine-tuned .safetensors checkpoint")
     parser.add_argument("--namaa-checkpoint-repo", type=str, default="",
@@ -523,7 +525,34 @@ if __name__ == "__main__":
                         help="Optional Hugging Face token for private adapter/checkpoint downloads.")
     parser.add_argument("--namaa-lora-load-foundation-first", action="store_true",
                         help="Load NAMAA foundation T3 before the AliAbdallah start checkpoint.")
-    parser.add_argument("--transition", type=str, default="none",
+    parser.add_argument("--tts-generation-preset", type=str, default="conservative",
+                        choices=["default", "conservative", "exaggerated"],
+                        help="TTS sampling preset. Default uses safer conservative variants.")
+    parser.add_argument("--tts-max-chars", type=int, default=320,
+                        help="Max characters per TTS chunk. Default: 320.")
+    parser.add_argument("--tts-min-chars", type=int, default=100,
+                        help="Merge speech chunks shorter than this when possible. Default: 100.")
+    parser.add_argument("--tts-max-duration-guard", action=argparse.BooleanOptionalAction, default=True,
+                        help="Reject and retry speech chunks that are suspiciously long. Default: true.")
+    parser.add_argument("--tts-max-duration-min-sec", type=float, default=4.0,
+                        help="Minimum allowed max-duration limit for short text. Default: 4.0.")
+    parser.add_argument("--tts-max-duration-padding-sec", type=float, default=1.5,
+                        help="Extra seconds added to estimated max duration. Default: 1.5.")
+    parser.add_argument("--tts-max-duration-chars-per-sec", type=float, default=7.5,
+                        help="Expected slow speech rate for max-duration guard. Lower is more lenient. Default: 7.5.")
+    parser.add_argument("--tts-retries", type=int, default=4,
+                        help="Retries per TTS chunk. Default: 4.")
+    parser.add_argument("--tts-split-retry-passes", type=int, default=1,
+                        help="How many times to split a failed chunk into smaller pieces. Default: 1.")
+    parser.add_argument("--tts-min-split-chars", type=int, default=55,
+                        help="Smallest retry chunk size. Default: 55.")
+    parser.add_argument("--tts-pause-ms", type=int, default=200,
+                        help="Pause marker duration in ms. Default: 200.")
+    parser.add_argument("--tts-comma-pause-ms", type=int, default=120,
+                        help="Comma pause duration in ms. Default: 120.")
+    parser.add_argument("--tts-stop-pause-ms", type=int, default=240,
+                        help="Sentence stop pause duration in ms. Default: 240.")
+    parser.add_argument("--transition", type=str, default="fade",
                         choices=["none", "fade"])
     parser.add_argument("--no-cache", action="store_true",
                         help="Re-render even if outputs already exist")
@@ -548,6 +577,7 @@ if __name__ == "__main__":
             ref_audio_path = args.ref_audio,
             ref_audio_text = args.ref_text,
             device         = args.device,
+            model_cache_dir = args.tts_model_cache_dir,
             namaa_finetuned = args.namaa_finetuned,
             namaa_checkpoint_path = args.namaa_checkpoint_path,
             namaa_checkpoint_repo = args.namaa_checkpoint_repo,
@@ -559,6 +589,19 @@ if __name__ == "__main__":
             namaa_lora_no_adapter = args.namaa_lora_no_adapter,
             namaa_lora_hf_token = args.namaa_lora_hf_token,
             namaa_lora_load_foundation_first = args.namaa_lora_load_foundation_first,
+            generation_preset = args.tts_generation_preset,
+            max_chunk_chars = args.tts_max_chars,
+            min_chunk_chars = args.tts_min_chars,
+            max_duration_guard = args.tts_max_duration_guard,
+            max_duration_min_sec = args.tts_max_duration_min_sec,
+            max_duration_padding_sec = args.tts_max_duration_padding_sec,
+            max_duration_chars_per_sec = args.tts_max_duration_chars_per_sec,
+            retries = args.tts_retries,
+            split_retry_passes = args.tts_split_retry_passes,
+            min_split_chars = args.tts_min_split_chars,
+            pause_ms = args.tts_pause_ms,
+            comma_pause_ms = args.tts_comma_pause_ms,
+            stop_pause_ms = args.tts_stop_pause_ms,
         ),
         compositor_cfg = CompositorConfig(
             output_path = args.output,

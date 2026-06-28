@@ -1,0 +1,120 @@
+[
+  {
+    "title": "Gradient Descent",
+    "layout": "section_break",
+    "bullets": [],
+    "concepts": [],
+    "narration": "أعزائي المشاهدين، النهارده هنتكلم عن واحدة من أهم أفكار Machine Learning: الـ Gradient Descent. الاسم يبدو تقيل، بس الفكرة شبه إنك نازل جبل في الضلمة وبتحاول توصل لأقل نقطة."
+  },
+  {
+    "title": "المشكلة الأساسية",
+    "layout": "title_bullets",
+    "bullets": [
+      "الموديل بيغلط في البداية",
+      "لازم نقيس الغلط",
+      "بعدها نعدل weights تدريجيا"
+    ],
+    "concepts": [],
+    "narration": "أي model في الأول بيكون عشوائي تقريبا. يتوقع، يغلط، نقيس الغلط، وبعدين نقوله: عدل نفسك. بس التعديل لازم يبقى محسوب، مش نغير weights بأي اتجاه وخلاص."
+  },
+  {
+    "title": "Loss Function",
+    "layout": "equation",
+    "equation": "L = \\frac{1}{n}\\sum_{i=1}^{n}(y_i - \\hat{y}_i)^2",
+    "bullets": [
+      "L تقيس متوسط الغلط",
+      "الفرق بين الحقيقة والتوقع بيتربع",
+      "كل ما L تقل، الموديل يتحسن"
+    ],
+    "narration": "الـ loss function هي عداد الغلط. لو التوقع بعيد عن الحقيقة، الرقم يكبر. ولو التوقع قريب، الرقم يصغر. واستخدام التربيع هنا يخلي الأخطاء الكبيرة تبان بوضوح أكتر."
+  },
+  {
+    "title": "الجبل الخيالي",
+    "layout": "concept",
+    "concepts": ["Current Point", "Slope", "Direction", "Minimum"],
+    "bullets": [
+      "النقطة الحالية هي weights الحالية",
+      "الميل يقول نتحرك فين",
+      "الهدف أقل loss ممكن"
+    ],
+    "narration": "تخيل الـ loss زي جبل أو وادي. مكانك الحالي هو قيم الـ weights. الميل أو slope يقولك الأرض طالعة ولا نازلة. عشان تقلل الغلط، تتحرك عكس اتجاه الميل."
+  },
+  {
+    "title": "قاعدة التحديث",
+    "layout": "equation",
+    "equation": "w := w - \\alpha \\frac{\\partial L}{\\partial w}",
+    "bullets": [
+      "alpha هي learning rate",
+      "المشتقة تحدد الاتجاه",
+      "الطرح يعني نتحرك ضد زيادة الغلط"
+    ],
+    "narration": "دي أهم معادلة في الحلقة. بنحدث w عن طريق إننا نطرح learning rate مضروبة في gradient. لو gradient بيقول الغلط بيزيد ناحية اليمين، إحنا نروح ناحية الشمال."
+  },
+  {
+    "title": "Learning Rate",
+    "layout": "concept",
+    "concepts": ["Small Step", "Big Step", "Overshoot", "Convergence"],
+    "bullets": [
+      "خطوة صغيرة: تدريب بطيء",
+      "خطوة كبيرة: ممكن نتخطى الحل",
+      "الضبط الصح يسرع التعلم"
+    ],
+    "narration": "الـ learning rate هي حجم الخطوة. لو صغيرة قوي، هتوصل بس بعد زمن طويل. لو كبيرة قوي، ممكن تنط من فوق أقل نقطة وتفضل تتوه. فالموضوع محتاج توازن."
+  },
+  {
+    "title": "مثال بسيط",
+    "layout": "code",
+    "code": "w = 0.0\nalpha = 0.1\nfor step in range(100):\n    grad = compute_gradient(w)\n    w = w - alpha * grad",
+    "code_language": "python",
+    "bullets": [],
+    "concepts": [],
+    "narration": "لو كتبناها كـ Python pseudo-code، هنلاقي الموضوع واضح. نبدأ بقيمة w، نحسب gradient، وبعدين نعمل update. ونكرر. التكرار ده هو التدريب."
+  },
+  {
+    "title": "ليه مش نحلها مرة واحدة؟",
+    "layout": "title_bullets",
+    "bullets": [
+      "البيانات ممكن تبقى ضخمة جدا",
+      "المعادلات أحيانا معقدة",
+      "الحل التدريجي عملي ومرن",
+      "ينفع مع neural networks"
+    ],
+    "concepts": [],
+    "narration": "سؤال منطقي: ليه ما نجيبش الحل النهائي مرة واحدة؟ لأن في مشاكل كتير البيانات فيها ضخمة والمعادلات معقدة. Gradient Descent عملي لأنه يمشي خطوة خطوة، وينفع حتى مع neural networks كبيرة."
+  },
+  {
+    "title": "Batch ولا Stochastic؟",
+    "layout": "concept",
+    "concepts": ["Batch GD", "Stochastic GD", "Mini-batch GD"],
+    "bullets": [
+      "Batch يستخدم كل البيانات",
+      "Stochastic يستخدم مثال واحد",
+      "Mini-batch حل وسط مشهور"
+    ],
+    "narration": "فيه كذا نسخة. Batch gradient descent يشوف كل البيانات قبل كل update. Stochastic يشوف مثال واحد بس. Mini-batch، وده الأشهر، ياخد مجموعة صغيرة، فيبقى أسرع ومستقر نسبيا."
+  },
+  {
+    "title": "مشاكل ممكن تحصل",
+    "layout": "title_bullets",
+    "bullets": [
+      "Local minima",
+      "Vanishing gradients",
+      "Noisy updates",
+      "Learning rate غلط"
+    ],
+    "concepts": [],
+    "narration": "طبعا الطريق مش دايما نضيف. ممكن تقع في local minimum، أو gradients تبقى صغيرة جدا، أو updates تبقى مزعجة بسبب noise. عشان كده التدريب الحقيقي محتاج مراقبة وتجارب."
+  },
+  {
+    "title": "الخلاصة",
+    "layout": "title_bullets",
+    "bullets": [
+      "Gradient Descent يقلل loss تدريجيا",
+      "المشتقة تحدد اتجاه التحرك",
+      "Learning rate يتحكم في حجم الخطوة",
+      "Mini-batch هو الاختيار العملي غالبا"
+    ],
+    "concepts": [],
+    "narration": "الخلاصة يا عزيزي إن Gradient Descent مش تعويذة رياضية. هو طريقة منظمة لتقليل الغلط. كل خطوة تسأل: الغلط بيزيد فين؟ وبعدين تتحرك الناحية التانية. ومع تكرار كفاية، الموديل يبدأ يتعلم."
+  }
+]

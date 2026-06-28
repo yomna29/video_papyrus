@@ -1,0 +1,181 @@
+[
+  {
+    "title": "Social Network Analysis",
+    "layout": "section_break",
+    "bullets": [],
+    "concepts": [],
+    "narration": "أعزائي المشاهدين، النهارده هنتكلم عن Social Network Analysis، أو تحليل الشبكات الاجتماعية. الفكرة كلها إننا ناخد علاقات بين ناس، مؤسسات، كلمات، أو صفحات، ونحولها لـ graph نقدر نقيسه ونفهمه.",
+    "equation": null,
+    "code": null,
+    "code_language": "python"
+  },
+  {
+    "title": "يعني إيه Social Network؟",
+    "layout": "concept",
+    "concepts": [
+      "Actors",
+      "Nodes",
+      "Edges",
+      "Relations"
+    ],
+    "bullets": [
+      "الـ actors بيتحولوا إلى nodes",
+      "العلاقات بينهم بتتحول إلى edges",
+      "العلاقة ممكن تكون اجتماعية أو اقتصادية أو semantic"
+    ],
+    "narration": "أول فكرة عندنا هي social network نفسها. عندنا actors، ممكن يكونوا أشخاص، شركات، كلمات، أو صفحات ويب. كل actor بنمثله كـ node، وأي علاقة بين اتنين بنمثلها كـ edge. كده بدل ما عندنا بيانات متفرقة، بقى عندنا شكل منظم نقدر نسأل عليه أسئلة.",
+    "equation": null,
+    "code": null,
+    "code_language": "python"
+  },
+  {
+    "title": "إحنا بنحلل إيه؟",
+    "layout": "title_bullets",
+    "bullets": [
+      "Social cognition: تأثير الآخرين على السلوك",
+      "Homophily: المتشابهين بيقربوا من بعض",
+      "Centrality: مين أهم actor في الشبكة",
+      "Semantic networks: علاقات بين الكلمات"
+    ],
+    "concepts": [],
+    "narration": "Social Network Analysis مش بس رسم شبكة وخلاص. إحنا بنستخدمها عشان نفهم social cognition، يعني وجود الآخرين بيغير قرارات الفرد إزاي. وبنشوف homophily، أو ميل المتشابهين إنهم يقربوا من بعض. وكمان بنقيس centrality: مين في النص؟ ومين بيتحكم في تدفق المعلومة؟",
+    "equation": null,
+    "code": null,
+    "code_language": "python"
+  },
+  {
+    "title": "الشبكة كـ Graph",
+    "layout": "concept",
+    "concepts": [
+      "Directed",
+      "Undirected",
+      "Weighted",
+      "Loop",
+      "Adjacency Matrix"
+    ],
+    "bullets": [
+      "الـ edge ممكن يكون ليه اتجاه أو من غير اتجاه",
+      "الوزن يوضح قوة أو نوع العلاقة",
+      "الـ adjacency matrix تمثيل جدولي للجراف"
+    ],
+    "narration": "لما نحول الشبكة لـ graph، ال edges ممكن تكون directed، يعني العلاقة ماشية من A لـ B، أو undirected، يعني العلاقة متبادلة. وممكن تكون weighted، فالوزن يقول العلاقة قوية ولا ضعيفة، positive ولا negative. ولو node بتتفاعل مع نفسها، ده اسمه loop. وفي الآخر نقدر نمثل كل ده في adjacency matrix.",
+    "equation": null,
+    "code": null,
+    "code_language": "python"
+  },
+  {
+    "title": "Connectivity و Bridges",
+    "layout": "title_bullets",
+    "bullets": [
+      "Sparse graph يعني علاقات قليلة مقارنة بعدد ال nodes",
+      "DFS/BFS يختبروا هل كل ال nodes reachable",
+      "Bridge هو edge لو شيلناه الجراف يتفصل",
+      "الاتصال مهم لفهم مسارات المعلومات"
+    ],
+    "concepts": [],
+    "narration": "في شبكات كتير، ال adjacency matrix بتكون sparse، يعني أغلب الخانات فاضية. عشان نعرف الجراف متصل ولا لأ، نقدر نشغل DFS أو BFS من node واحدة. لو ما وصلناش لكل ال nodes، يبقى فيه أجزاء منفصلة. ولو edge واحدة هي اللي ماسكة جزئين في بعض، ال edge دي اسمها bridge.",
+    "equation": null,
+    "code": null,
+    "code_language": "python"
+  },
+  {
+    "title": "Bipartite Graph",
+    "layout": "concept",
+    "concepts": [
+      "Group A",
+      "Group B",
+      "Projection",
+      "Bipartition"
+    ],
+    "bullets": [
+      "كل edge لازم توصل بين A و B",
+      "أمثلة: people-groups و tweets-hashtags",
+      "الـ projection يبسط شبكة كبيرة sparse"
+    ],
+    "narration": "الـ bipartite graph نوع مهم من الشبكات. عندنا مجموعتين: A و B. Nodes في A تتصل بس بـ nodes في B، والعكس. مثال بسيط: ناس وجروبات، أو tweets و hashtags. وبدل ما نتعامل مع شبكة كبيرة ومبعثرة، نقدر نعمل projection على مجموعة واحدة ونشوف مين بيشترك مع مين في الجيران.",
+    "equation": null,
+    "code": null,
+    "code_language": "python"
+  },
+  {
+    "title": "Degree Centrality",
+    "layout": "equation",
+    "equation": "C_D(n_i) = \\frac{k_i}{N}",
+    "bullets": [
+      "k_i هو عدد ال edges المتصلة بال node",
+      "كل ما degree أعلى، التأثير المباشر أعلى",
+      "In-centrality = authorities",
+      "Out-centrality = hubs"
+    ],
+    "concepts": [],
+    "narration": "أول مقياس centrality هو degree centrality. ببساطة بنعد كام edge متصلة بال node. لو node عندها علاقات كتير، غالبا تأثيرها المباشر أعلى. ولما نقسم k_i على N، بنعمل standardization عشان نقدر نقارن شبكات مختلفة. في directed graphs، الداخل يعني popularity أو authorities، والخارج يعني hubs.",
+    "equation": "C_D(n_i) = \\frac{k_i}{N}",
+    "code": null,
+    "code_language": "python"
+  },
+  {
+    "title": "Closeness و Betweenness",
+    "layout": "equation",
+    "equation": "C_C(n_i) = \\frac{1}{\\sum_j d(n_i,n_j)}",
+    "bullets": [
+      "Closeness تقيس قرب node من باقي الشبكة",
+      "Distance matrix يحسب المسافات بين ال nodes",
+      "Betweenness تقيس المرور على shortest paths",
+      "مهمة لفهم broker أو gatekeeper"
+    ],
+    "concepts": [],
+    "narration": "Closeness centrality بتسأل: ال node دي قريبة قد إيه من كل ال nodes التانية؟ بنحسب المسافات وبناخد مقلوب مجموعها. أما betweenness centrality فبتسأل سؤال مختلف: كام shortest path بيمر من خلال node معينة؟ لو الرقم عالي، فال node دي ممكن تكون broker أو gatekeeper في الشبكة.",
+    "equation": "C_C(n_i) = \\frac{1}{\\sum_j d(n_i,n_j)}",
+    "code": null,
+    "code_language": "python"
+  },
+  {
+    "title": "Group-Level Measures",
+    "layout": "title_bullets",
+    "bullets": [
+      "Diameter: أطول shortest path",
+      "Density: نسبة ال edges الموجودة للممكنة",
+      "Group centrality: مقارنة أهمية الجروبات",
+      "Group cohesion: قوة الداخل مقارنة بالخارج"
+    ],
+    "concepts": [],
+    "narration": "بعد ما قسنا nodes، نطلع لمستوى الجروب أو الشبكة كلها. Diameter هو أطول shortest path، وده يقول المعلومة ممكن تتأخر قد إيه. Density تقيس الشبكة مليانة علاقات قد إيه. Group centrality بتقارن أهمية الجروبات، و group cohesion بتقول الجروب متماسك من جوه قد إيه مقارنة بعلاقاته بالخارج.",
+    "equation": null,
+    "code": null,
+    "code_language": "python"
+  },
+  {
+    "title": "Reachability و PageRank",
+    "layout": "concept",
+    "concepts": [
+      "Adjacency Power",
+      "Path Length",
+      "PageRank",
+      "Convergence"
+    ],
+    "bullets": [
+      "القوة l من adjacency matrix تعد paths بطول l",
+      "PageRank يقيس احتمال الوصول لـ node",
+      "نكرر التحديث لحد convergence"
+    ],
+    "narration": "Reachability معناها مين يقدر يوصل لمين. الجميل إن القوة رقم l من adjacency matrix بتقول لنا عدد المسارات بطول l بين ال nodes. ومن هنا PageRank بيظهر: لو شخص بيمشي عشوائي على الروابط، احتمال يوصل لكل node كام؟ بنبدأ باحتمالات متساوية ونكرر التحديث لحد convergence.",
+    "equation": null,
+    "code": null,
+    "code_language": "python"
+  },
+  {
+    "title": "Communities و GNNs",
+    "layout": "title_bullets",
+    "bullets": [
+      "Louvain يكتشف communities بزيادة modularity",
+      "نحرك node لمجتمع جار لو النتيجة اتحسنت",
+      "Graph Neural Networks تتعلم بدل التحليل اليدوي",
+      "Aggregation تجمع embeddings الجيران"
+    ],
+    "concepts": [],
+    "narration": "في modularity detection بنسأل: هل الشبكة متقسمة communities؟ Louvain algorithm يبدأ كل node لوحدها، وبعدين يحركها لمجتمع أقرب جار لو modularity زادت، وبعد كده يدمج المجتمعات ويكرر. وفي الآخر، Graph Neural Networks تقدر تتعلم مهام زي similarity و centrality عن طريق autoencoders أو aggregation من الجيران.",
+    "equation": null,
+    "code": null,
+    "code_language": "python"
+  }
+]

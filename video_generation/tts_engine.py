@@ -27,9 +27,10 @@ Diacritization:
 
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from types import SimpleNamespace
 import importlib.util
+import json
 import re
 import sys
 import tempfile
@@ -44,12 +45,13 @@ from typing import Callable, Optional
 
 @dataclass
 class TTSConfig:
-    # "namaa_dahih_lora" delegates to
+    # "ali_chatterbox_dahih_lora" delegates to
     # ../audio_gen/generate_narration_namaa_dahih_lora.py and applies the
-    # Dahih LoRA adapter on top of the AliAbdallah Namaa checkpoint.
+    # Dahih LoRA adapter on top of the AliAbdallah Chatterbox checkpoint.
+    # "namaa_dahih_lora" is kept as a backwards-compatible alias.
     # "namaa" keeps the older AliAbdallah-only path, and "habibi" keeps the
     # original F5/Habibi path.
-    backend: str = "namaa_dahih_lora"
+    backend: str = "ali_chatterbox_dahih_lora"
 
     # ── Model ──────────────────────────────────────────────────────────────
     # Use your further-finetuned checkpoint path here once ready.
@@ -69,9 +71,11 @@ class TTSConfig:
     sample_rate: int = 24000
 
     # ── Chunking ───────────────────────────────────────────────────────────
-    # F5-TTS performs best on segments under ~200 characters.
+    # The Chatterbox LoRA path is unstable on very tiny chunks, but can drift
+    # on very long chunks. Keep chunks moderate and merge short fragments.
     # Narrations longer than max_chunk_chars are split at sentence boundaries.
-    max_chunk_chars: int = 180
+    max_chunk_chars: int = 320
+    min_chunk_chars: int = 100
 
     # ── Speed ──────────────────────────────────────────────────────────────
     speed: float = 1.0                          # 0.7 – 1.3 reasonable range
@@ -85,7 +89,7 @@ class TTSConfig:
     # ── Device ─────────────────────────────────────────────────────────────
     device: str = ""                            # empty = auto
 
-    # Namaa / audio_gen backend
+    # AliAbdallah Chatterbox / audio_gen backend
     audio_gen_dir: Optional[str] = None
     model_cache_dir: Optional[str] = None
     namaa_finetuned: bool = True
@@ -114,12 +118,33 @@ class TTSConfig:
     split_retry_passes: int = 1
     min_split_chars: int = 55
     retry_sleep_sec: float = 0.2
+    generation_preset: str = "conservative"
+    max_duration_guard: bool = True
+    max_duration_min_sec: float = 4.0
+    max_duration_padding_sec: float = 1.5
+    max_duration_chars_per_sec: float = 7.5
     fade_ms: int = 8
     peak_normalize: bool = True
     peak_target: float = 0.95
 
 
 DEFAULT_TTS_CONFIG = TTSConfig()
+
+ALI_CHATTERBOX_LORA_BACKENDS = {"ali_chatterbox_dahih_lora", "namaa_dahih_lora"}
+
+CONSERVATIVE_CHATTERBOX_VARIANTS = [
+    dict(exaggeration=0.06, cfg_weight=0.06, temperature=0.015, repetition_penalty=14.0, min_p=0.45, top_p=0.25),
+    dict(exaggeration=0.05, cfg_weight=0.05, temperature=0.010, repetition_penalty=16.0, min_p=0.50, top_p=0.22),
+    dict(exaggeration=0.04, cfg_weight=0.04, temperature=0.005, repetition_penalty=18.0, min_p=0.55, top_p=0.18),
+    dict(exaggeration=0.03, cfg_weight=0.03, temperature=0.002, repetition_penalty=20.0, min_p=0.60, top_p=0.15),
+]
+
+EXAGGERATED_CHATTERBOX_VARIANTS = [
+    dict(exaggeration=0.35, cfg_weight=0.35, temperature=0.12, repetition_penalty=6.0, min_p=0.20, top_p=0.60),
+    dict(exaggeration=0.30, cfg_weight=0.30, temperature=0.10, repetition_penalty=7.0, min_p=0.22, top_p=0.55),
+    dict(exaggeration=0.25, cfg_weight=0.25, temperature=0.08, repetition_penalty=8.0, min_p=0.25, top_p=0.50),
+    dict(exaggeration=0.20, cfg_weight=0.20, temperature=0.06, repetition_penalty=9.0, min_p=0.30, top_p=0.45),
+]
 
 # ---------------------------------------------------------------------------
 # Result dataclass
@@ -252,7 +277,12 @@ def _project_root() -> Path:
 
 
 def _audio_gen_dir(cfg: TTSConfig) -> Path:
-    return Path(cfg.audio_gen_dir).expanduser().resolve() if cfg.audio_gen_dir else _project_root() / "audio_gen"
+    if cfg.audio_gen_dir:
+        return Path(cfg.audio_gen_dir).expanduser().resolve()
+    local_backend = Path(__file__).resolve().parent / "audio_backend"
+    if local_backend.exists():
+        return local_backend
+    return _project_root() / "audio_gen"
 
 
 def _load_audio_gen_module(
@@ -278,7 +308,7 @@ def _load_audio_gen_module(
     return module
 
 
-def _load_audio_gen_lora_module(cfg: TTSConfig):
+def _load_audio_gen_chatterbox_lora_module(cfg: TTSConfig):
     return _load_audio_gen_module(
         cfg,
         script_name="generate_narration_namaa_dahih_lora.py",
@@ -324,6 +354,7 @@ def _namaa_args(cfg: TTSConfig) -> SimpleNamespace:
         comma_pause_ms=cfg.comma_pause_ms,
         stop_pause_ms=cfg.stop_pause_ms,
         max_chars=cfg.max_chunk_chars,
+        min_chars=cfg.min_chunk_chars,
         keep_parentheses=cfg.keep_parentheses,
         keep_diacritics=cfg.keep_diacritics,
         keep_quotes=cfg.keep_quotes,
@@ -338,7 +369,37 @@ def _namaa_args(cfg: TTSConfig) -> SimpleNamespace:
     )
 
 
-def _prepare_namaa_events(module, text: str, args) -> list:
+def _expected_max_duration(text: str, cfg: TTSConfig) -> float:
+    speech_chars = len(re.sub(r"\s+", "", text))
+    return max(
+        cfg.max_duration_min_sec,
+        speech_chars / max(cfg.max_duration_chars_per_sec, 0.1) + cfg.max_duration_padding_sec,
+    )
+
+
+def _apply_duration_guard(engine, cfg: TTSConfig) -> None:
+    if not cfg.max_duration_guard or getattr(engine, "_video_generation_duration_guard", False):
+        return
+
+    original_synthesize = engine.synthesize
+
+    def guarded_synthesize(text, out_path, retry_index):
+        duration = original_synthesize(text, out_path, retry_index)
+        max_duration = _expected_max_duration(text, cfg)
+        if duration > max_duration:
+            with suppress(Exception):
+                Path(out_path).unlink()
+            raise RuntimeError(
+                f"Generated audio too long: {duration:.2f}s for {len(text)} chars "
+                f"(limit {max_duration:.2f}s)"
+            )
+        return duration
+
+    engine.synthesize = guarded_synthesize
+    engine._video_generation_duration_guard = True
+
+
+def _prepare_chatterbox_events(module, text: str, args) -> list:
     transcript = text.replace("\r\n", "\n").replace("\r", "\n")
     transcript = module.clean_text_for_tts(
         transcript,
@@ -362,16 +423,135 @@ def _prepare_namaa_events(module, text: str, args) -> list:
         for chunk in module.split_text_chunk(event.text, args.max_chars):
             prepared.append(module.Event(index=idx, kind="speech", text=chunk, source=event.source))
             idx += 1
+    merge_short = getattr(module, "merge_short_speech_events", None)
+    if callable(merge_short):
+        prepared = merge_short(prepared, args.min_chars, args.max_chars)
     return prepared
 
 
-_NAMAA_ENGINE_CACHE: dict = {}
+def _engine_variants(engine) -> list[dict]:
+    variants = []
+    variants_fn = getattr(engine, "variants", None)
+    if not callable(variants_fn):
+        return variants
+    for retry_index in range(4):
+        try:
+            variants.append(variants_fn(retry_index))
+        except Exception:
+            break
+    return variants
 
 
-def _load_namaa_engine(module, cfg: TTSConfig, *, use_dahih_lora: bool = False):
+def _apply_generation_preset(engine, cfg: TTSConfig) -> None:
+    if cfg.generation_preset == "default":
+        return
+    if cfg.generation_preset not in {"conservative", "exaggerated"}:
+        raise ValueError("generation_preset must be 'default', 'conservative', or 'exaggerated'.")
+
+    def conservative_variants(retry_index: int) -> dict:
+        return CONSERVATIVE_CHATTERBOX_VARIANTS[retry_index % len(CONSERVATIVE_CHATTERBOX_VARIANTS)]
+
+    def exaggerated_variants(retry_index: int) -> dict:
+        return EXAGGERATED_CHATTERBOX_VARIANTS[retry_index % len(EXAGGERATED_CHATTERBOX_VARIANTS)]
+
+    engine.variants = conservative_variants if cfg.generation_preset == "conservative" else exaggerated_variants
+
+
+def _write_chatterbox_manifest(
+    manifest_path: Path,
+    *,
+    cfg: TTSConfig,
+    module,
+    base_module,
+    engine,
+    args,
+    slide_index: int,
+    audio_path: Path,
+    narration: str,
+    events: list,
+    chunk_results: list,
+    skipped: bool,
+) -> None:
+    manifest_path.parent.mkdir(parents=True, exist_ok=True)
+    data = {
+        "backend": cfg.backend,
+        "generation_preset": cfg.generation_preset,
+        "skipped_existing_audio": skipped,
+        "slide_index": slide_index,
+        "audio_path": str(audio_path.resolve()),
+        "narration_chars": len(narration),
+        "engine_class": f"{engine.__class__.__module__}.{engine.__class__.__name__}",
+        "lora_script": str(Path(getattr(module, "__file__", "")).resolve()),
+        "base_script": str(Path(getattr(base_module, "__file__", "")).resolve()),
+        "reference": str(Path(args.reference).resolve()),
+        "model_cache": str(Path(args.model_cache).resolve()),
+        "device": getattr(engine, "device", args.device),
+        "sample_rate": getattr(engine, "sample_rate", None),
+        "adapter_repo": getattr(args, "adapter_repo", ""),
+        "adapter_subfolder": getattr(args, "adapter_subfolder", ""),
+        "adapter_revision": getattr(args, "adapter_revision", ""),
+        "no_adapter": getattr(args, "no_adapter", False),
+        "start_checkpoint_repo": getattr(args, "start_checkpoint_repo", ""),
+        "start_checkpoint_file": getattr(args, "start_checkpoint_file", ""),
+        "start_checkpoint_revision": getattr(args, "start_checkpoint_revision", ""),
+        "start_checkpoint_path": getattr(args, "start_checkpoint_path", ""),
+        "load_foundation_first": getattr(args, "load_foundation_first", False),
+        "max_chars": args.max_chars,
+        "min_chars": args.min_chars,
+        "retries": args.retries,
+        "split_retry_passes": args.split_retry_passes,
+        "min_split_chars": args.min_split_chars,
+        "max_duration_guard": cfg.max_duration_guard,
+        "max_duration_min_sec": cfg.max_duration_min_sec,
+        "max_duration_padding_sec": cfg.max_duration_padding_sec,
+        "max_duration_chars_per_sec": cfg.max_duration_chars_per_sec,
+        "punctuation_mode": args.punctuation_mode,
+        "comma_pause_ms": args.comma_pause_ms,
+        "stop_pause_ms": args.stop_pause_ms,
+        "pause_ms": args.pause_ms,
+        "transition_ms": args.transition_ms,
+        "generation_variants_by_retry": _engine_variants(engine),
+        "events": [
+            {
+                "index": event.index,
+                "kind": event.kind,
+                "text": getattr(event, "text", ""),
+                "duration_ms": getattr(event, "duration_ms", 0),
+            }
+            for event in events
+        ],
+        "chunks": [
+            {
+                "event_index": row.event_index,
+                "chunk_index": row.chunk_index,
+                "kind": row.kind,
+                "cleaned_text": row.cleaned_text,
+                "audio_path": row.audio_path,
+                "duration_sec": row.duration_sec,
+                "status": row.status,
+                "attempts": row.attempts,
+                "error": row.error,
+            }
+            for row in chunk_results
+        ],
+    }
+    manifest_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+_CHATTERBOX_ENGINE_CACHE: dict = {}
+
+
+def _load_chatterbox_engine(module, cfg: TTSConfig, *, use_dahih_lora: bool = False):
     args = _namaa_args(cfg)
     cache_key = (
         cfg.backend,
+        cfg.generation_preset,
+        cfg.max_chunk_chars,
+        cfg.min_chunk_chars,
+        cfg.max_duration_guard,
+        cfg.max_duration_min_sec,
+        cfg.max_duration_padding_sec,
+        cfg.max_duration_chars_per_sec,
         str(args.reference),
         str(args.model_cache),
         args.device,
@@ -389,19 +569,23 @@ def _load_namaa_engine(module, cfg: TTSConfig, *, use_dahih_lora: bool = False):
         args.foundation_t3_file,
         args.foundation_revision,
     )
-    if cache_key not in _NAMAA_ENGINE_CACHE:
+    if cache_key not in _CHATTERBOX_ENGINE_CACHE:
         if not args.reference.exists():
-            raise FileNotFoundError(f"Namaa reference WAV not found: {args.reference}")
+            raise FileNotFoundError(f"Chatterbox reference WAV not found: {args.reference}")
         if use_dahih_lora:
             print(
-                "[tts_engine] Loading Namaa Dahih LoRA backend "
-                f"({args.adapter_repo}/{args.adapter_subfolder})"
+                "[tts_engine] Loading AliAbdallah Chatterbox + Dahih LoRA backend "
+                f"({args.adapter_repo}/{args.adapter_subfolder}, preset={cfg.generation_preset}) "
+                f"from {Path(module.__file__).resolve()}"
             )
-            _NAMAA_ENGINE_CACHE[cache_key] = module.NamaaDahihLoraEngine(args)
+            engine = module.NamaaDahihLoraEngine(args)
         else:
-            print("[tts_engine] Loading Namaa fine-tuned backend via audio_gen")
-            _NAMAA_ENGINE_CACHE[cache_key] = module.NamaaEngine(args)
-    return _NAMAA_ENGINE_CACHE[cache_key], args
+            print(f"[tts_engine] Loading AliAbdallah Chatterbox backend via audio_gen (preset={cfg.generation_preset})")
+            engine = module.NamaaEngine(args)
+        _apply_generation_preset(engine, cfg)
+        _apply_duration_guard(engine, cfg)
+        _CHATTERBOX_ENGINE_CACHE[cache_key] = engine
+    return _CHATTERBOX_ENGINE_CACHE[cache_key], args
 
 
 # ---------------------------------------------------------------------------
@@ -574,39 +758,54 @@ def _save_wav(audio, sr: int, path: Path) -> float:
 # ---------------------------------------------------------------------------
 
 def _slide_narration(slide: dict) -> str:
-    narration = slide.get("narration", "").strip()
-    extras = slide.get("concepts", []) + slide.get("bullets", [])
-    if extras:
-        narration = narration + "  " + "  ".join(extras)
-    return narration.strip() or "."
+    for key in ("narration", "transcript", "voiceover"):
+        narration = str(slide.get(key, "") or "").strip()
+        if narration:
+            return narration
+    return str(slide.get("title", "") or "").strip() or "."
 
 
-def _generate_audio_namaa(
+def _generate_audio_chatterbox(
     slides: list[dict],
     cfg: TTSConfig,
     skip_existing: bool,
     *,
     use_dahih_lora: bool = False,
 ) -> list[TTSResult]:
-    module = _load_audio_gen_lora_module(cfg) if use_dahih_lora else _load_audio_gen_module(cfg)
+    module = _load_audio_gen_chatterbox_lora_module(cfg) if use_dahih_lora else _load_audio_gen_module(cfg)
     base_module = module.base if use_dahih_lora else module
-    engine, args = _load_namaa_engine(module, cfg, use_dahih_lora=use_dahih_lora)
+    engine, args = _load_chatterbox_engine(module, cfg, use_dahih_lora=use_dahih_lora)
     output_dir = Path(cfg.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
     results: list[TTSResult] = []
     for idx, slide in enumerate(slides):
         audio_path = output_dir / f"slide_{idx:03d}.wav"
+        manifest_path = output_dir / f"slide_{idx:03d}.tts_manifest.json"
         narration = _slide_narration(slide)
 
         if skip_existing and audio_path.exists():
             duration = base_module.audio_duration(audio_path)
             print(f"[tts_engine] {idx:03d} â€” skip {cfg.backend} (exists, {duration:.1f}s)")
+            _write_chatterbox_manifest(
+                manifest_path,
+                cfg=cfg,
+                module=module,
+                base_module=base_module,
+                engine=engine,
+                args=args,
+                slide_index=idx,
+                audio_path=audio_path,
+                narration=narration,
+                events=[],
+                chunk_results=[],
+                skipped=True,
+            )
             results.append(TTSResult(audio_path, duration, idx, narration))
             continue
 
         work_dir = output_dir / f"slide_{idx:03d}_namaa"
-        events = _prepare_namaa_events(base_module, narration, args)
+        events = _prepare_chatterbox_events(base_module, narration, args)
         chunk_results = []
         print(f"[tts_engine] {idx:03d} â€” synthesising with {cfg.backend} ({len(events)} events)")
 
@@ -633,6 +832,20 @@ def _generate_audio_namaa(
         base_module.stitch(chunk_results, audio_path, args, engine.sample_rate)
         duration = base_module.audio_duration(audio_path)
         failed = sum(1 for row in chunk_results if row.status == "failed")
+        _write_chatterbox_manifest(
+            manifest_path,
+            cfg=cfg,
+            module=module,
+            base_module=base_module,
+            engine=engine,
+            args=args,
+            slide_index=idx,
+            audio_path=audio_path,
+            narration=narration,
+            events=events,
+            chunk_results=chunk_results,
+            skipped=False,
+        )
         print(f"[tts_engine] {idx:03d} â€” {cfg.backend} saved {audio_path} ({duration:.1f}s, failed chunks={failed})")
         results.append(TTSResult(audio_path, duration, idx, narration))
 
@@ -658,12 +871,15 @@ def generate_audio(
     Returns:
         List of TTSResult (audio_path, duration, slide_index, text).
     """
-    if cfg.backend == "namaa_dahih_lora":
-        return _generate_audio_namaa(slides, cfg, skip_existing, use_dahih_lora=True)
+    if cfg.backend in ALI_CHATTERBOX_LORA_BACKENDS:
+        return _generate_audio_chatterbox(slides, cfg, skip_existing, use_dahih_lora=True)
     if cfg.backend == "namaa":
-        return _generate_audio_namaa(slides, cfg, skip_existing)
+        return _generate_audio_chatterbox(slides, cfg, skip_existing)
     if cfg.backend != "habibi":
-        raise ValueError(f"Unknown TTS backend: {cfg.backend!r}. Use 'namaa_dahih_lora', 'namaa', or 'habibi'.")
+        raise ValueError(
+            f"Unknown TTS backend: {cfg.backend!r}. "
+            "Use 'ali_chatterbox_dahih_lora', 'namaa', or 'habibi'."
+        )
 
     output_dir = Path(cfg.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -718,22 +934,25 @@ def generate_single(
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    if cfg.backend == "namaa_dahih_lora":
+    if cfg.backend in ALI_CHATTERBOX_LORA_BACKENDS:
         single_cfg = replace(cfg, output_dir=str(output_path.parent))
-        result = _generate_audio_namaa([{"narration": text}], single_cfg, skip_existing=False, use_dahih_lora=True)[0]
+        result = _generate_audio_chatterbox([{"narration": text}], single_cfg, skip_existing=False, use_dahih_lora=True)[0]
         if result.audio_path != output_path:
             result.audio_path.replace(output_path)
-        duration = _load_audio_gen_lora_module(cfg).base.audio_duration(output_path)
+        duration = _load_audio_gen_chatterbox_lora_module(cfg).base.audio_duration(output_path)
         return TTSResult(output_path, duration, -1, text)
     if cfg.backend == "namaa":
         single_cfg = replace(cfg, output_dir=str(output_path.parent))
-        result = _generate_audio_namaa([{"narration": text}], single_cfg, skip_existing=False)[0]
+        result = _generate_audio_chatterbox([{"narration": text}], single_cfg, skip_existing=False)[0]
         if result.audio_path != output_path:
             result.audio_path.replace(output_path)
         duration = _load_audio_gen_module(cfg).audio_duration(output_path)
         return TTSResult(output_path, duration, -1, text)
     if cfg.backend != "habibi":
-        raise ValueError(f"Unknown TTS backend: {cfg.backend!r}. Use 'namaa_dahih_lora', 'namaa', or 'habibi'.")
+        raise ValueError(
+            f"Unknown TTS backend: {cfg.backend!r}. "
+            "Use 'ali_chatterbox_dahih_lora', 'namaa', or 'habibi'."
+        )
 
     model_entry = _load_model(cfg)
     text = _preprocess_text(text, cfg)

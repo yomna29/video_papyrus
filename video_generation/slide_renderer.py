@@ -49,10 +49,10 @@ class RendererConfig:
     output_dir: str = "scenes"
     quality: str = "medium_quality"   # low_quality | medium_quality | high_quality | production
     fps: int = 30
-    background_color: str = "#FFFFFF"  # whiteboard white
-    font_color: str = "#1A1A2E"        # near-black ink
-    accent_color: str = "#FFB432"      # Papyrus amber
-    secondary_color: str = "#2E4057"   # slate blue for equations
+    background_color: str = "#EDD9A3"  # warm parchment / papyrus paper
+    font_color: str = "#1C0A00"        # dark brown ink
+    accent_color: str = "#C17F24"      # golden amber (Papyrus brand)
+    secondary_color: str = "#7B4A1E"   # medium brown for equations
     font_family: str = "Noto Naskh Arabic"
     font_file: str | None = None
     concept_lag: float = 0.8           # seconds per concept Write-on
@@ -114,28 +114,78 @@ def SlideText(*args, **kwargs):
     kwargs.setdefault("font", ARABIC_FONT)
     return Text(*args, **kwargs)
 
-def BulletItem(text, font_size=32, color=FONT_COLOR):
+def BulletItem(text, font_size=30, color=FONT_COLOR):
     dot = Dot(radius=0.045, color=color)
     label = SlideText(text, font_size=font_size, color=color)
+    if label.width > 10.5:
+        label.scale_to_fit_width(10.5)
     return VGroup(dot, label).arrange(RIGHT, buff=0.16, aligned_edge=UP)
 
 def ConceptItem(text):
-    diamond = Square(side_length=0.16, color=ACCENT_COLOR, fill_color=ACCENT_COLOR,
+    parts = text.split(" | ", 1)
+    term = parts[0].strip()
+    defi = parts[1].strip() if len(parts) > 1 else ""
+    diamond = Square(side_length=0.14, color=ACCENT_COLOR, fill_color=ACCENT_COLOR,
                      fill_opacity=1, stroke_width=0).rotate(PI / 4)
-    label = SlideText(text, font_size=40, color=ACCENT_COLOR, weight=BOLD)
-    return VGroup(diamond, label).arrange(RIGHT, buff=0.18, aligned_edge=UP)
+    label = SlideText(term, font_size=36, color=ACCENT_COLOR, weight=BOLD)
+    header_row = VGroup(diamond, label).arrange(RIGHT, buff=0.18, aligned_edge=UP)
+    if not defi:
+        return header_row
+    def_label = SlideText(defi, font_size=20, color=FONT_COLOR)
+    def_label.set_opacity(0.72)
+    def_label.next_to(header_row, DOWN, buff=0.05).shift(RIGHT * 0.32)
+    return VGroup(header_row, def_label)
+
+def EquationText(text, font_size=46, color=SECONDARY):
+    replacements = [
+        ("\\\\hat{{y}}", "y_hat"),
+        ("\\\\alpha", "alpha"),
+        ("\\\\partial", "d"),
+        ("\\\\rightarrow", "->"),
+        ("\\\\times", "x"),
+        ("\\\\sum", "sum"),
+        ("\\\\frac", "frac"),
+        ("\\\\", ""),
+        ("{{", "("),
+        ("}}", ")"),
+    ]
+    for old, new in replacements:
+        text = text.replace(old, new)
+    eq = Text(text, font="Consolas", font_size=font_size, color=color)
+    if eq.width > 10.8:
+        eq.scale_to_fit_width(10.8)
+    return eq
+
+def add_papyrus_texture(scene):
+    for y in [-3.2, -1.6, 0.0, 1.6]:
+        rule = Line(LEFT * 7.0, RIGHT * 7.0).set_y(y)
+        rule.set_stroke(color=ACCENT_COLOR, width=0.5, opacity=0.07)
+        scene.add(rule)
+    border = Rectangle(
+        width=config.frame_width - 0.22, height=config.frame_height - 0.22,
+        fill_opacity=0,
+    )
+    border.set_stroke(color=ACCENT_COLOR, width=1.5, opacity=0.28)
+    scene.add(border)
+
+def add_slide_number(scene, num, total):
+    if total > 1:
+        pg = Text(f"{{num}} / {{total}}", font=ARABIC_FONT, font_size=15,
+                  color=FONT_COLOR)
+        pg.set_opacity(0.42)
+        pg.to_corner(DR, buff=0.25)
+        scene.add(pg)
 
 '''
 
 _WATERMARK = '''\
-        wm = SlideText("PAPYRUS", font_size=18, color=FONT_COLOR,
-                       fill_opacity=0.12).to_corner(DR, buff=0.2)
-        self.add(wm)
+        add_papyrus_texture(self)
+        add_slide_number(self, {slide_num_1}, {total_slides})
 '''
 
 _DIVIDER = '''\
         divider = Line(LEFT * 6.4, RIGHT * 6.4, color=ACCENT_COLOR,
-                       stroke_width=2).set_y(2.75)
+                       stroke_width=2.5).set_y(2.2)
 '''
 
 # ── section_break ────────────────────────────────────────────────────────────
@@ -159,8 +209,10 @@ class Slide{idx}(Scene):
     def construct(self):
 {wm}
 {div}
-        title = SlideText({title!r}, font_size=62, color=FONT_COLOR,
-                          weight=BOLD).to_edge(UP, buff=0.55)
+        title = SlideText({title!r}, font_size={title_fs}, color=FONT_COLOR, weight=BOLD)
+        if title.width > 12.5:
+            title.scale_to_fit_width(12.5)
+        title.to_edge(UP, buff=0.55)
         self.play(Write(title), run_time=1.5)
         self.play(Create(divider), run_time=0.4)
         self.wait({hold:.2f})
@@ -172,21 +224,26 @@ class Slide{idx}(Scene):
     def construct(self):
 {wm}
 {div}
-        title = SlideText({title!r}, font_size=56, color=FONT_COLOR,
-                          weight=BOLD).to_edge(UP, buff=0.55)
+        title = SlideText({title!r}, font_size={title_fs}, color=FONT_COLOR, weight=BOLD)
+        if title.width > 12.5:
+            title.scale_to_fit_width(12.5)
+        title.to_edge(UP, buff=0.55)
         self.play(Write(title), run_time=1.2)
         self.play(Create(divider), run_time=0.35)
 
         bullets = VGroup(*[
 {bullet_items}
-        ]).arrange(DOWN, aligned_edge=LEFT, buff=0.35)
-        bullets.next_to(divider, DOWN, buff=0.45).to_edge(LEFT, buff=0.9)
+        ]).arrange(DOWN, aligned_edge=LEFT, buff={bullet_buff:.2f})
+        if bullets.height > 5.5:
+            bullets.scale_to_fit_height(5.5)
+        bullets.next_to(divider, DOWN, buff=0.42).to_edge(LEFT, buff=0.9)
 
-        self.play(
-            LaggedStart(*[FadeIn(b, shift=RIGHT * 0.15) for b in bullets],
-                        lag_ratio={lag:.2f}),
-            run_time=max(1.0, len(bullets) * {lag:.2f}),
-        )
+        if bullets:
+            self.play(
+                LaggedStart(*[FadeIn(b, shift=RIGHT * 0.15) for b in bullets],
+                            lag_ratio={lag:.2f}),
+                run_time=max(1.0, len(bullets) * {lag:.2f}),
+            )
         self.wait({hold:.2f})
 '''
 
@@ -196,16 +253,20 @@ class Slide{idx}(Scene):
     def construct(self):
 {wm}
 {div}
-        title = SlideText({title!r}, font_size=56, color=FONT_COLOR,
-                          weight=BOLD).to_edge(UP, buff=0.55)
+        title = SlideText({title!r}, font_size={title_fs}, color=FONT_COLOR, weight=BOLD)
+        if title.width > 12.5:
+            title.scale_to_fit_width(12.5)
+        title.to_edge(UP, buff=0.55)
         self.play(Write(title), run_time=1.2)
         self.play(Create(divider), run_time=0.35)
 
         # ── key concepts: draw-on one by one ──────────────────────
         concepts = VGroup(*[
 {concept_items}
-        ]).arrange(DOWN, aligned_edge=LEFT, buff=0.42)
-        concepts.next_to(divider, DOWN, buff=0.5).to_edge(LEFT, buff=0.9)
+        ]).arrange(DOWN, aligned_edge=LEFT, buff={concept_buff:.2f})
+        if concepts.height > 3.8:
+            concepts.scale_to_fit_height(3.8)
+        concepts.next_to(divider, DOWN, buff=0.42).to_edge(LEFT, buff=0.9)
 
         for c in concepts:
             self.play(Write(c), run_time={clag:.2f})
@@ -216,7 +277,9 @@ class Slide{idx}(Scene):
         ]
         if bullets_raw:
             bullets = VGroup(*bullets_raw).arrange(DOWN, aligned_edge=LEFT, buff=0.28)
-            bullets.next_to(concepts, DOWN, buff=0.45).to_edge(LEFT, buff=1.1)
+            if bullets.height > 2.6:
+                bullets.scale_to_fit_height(2.6)
+            bullets.next_to(concepts, DOWN, buff=0.38).to_edge(LEFT, buff=1.1)
             self.play(
                 LaggedStart(*[FadeIn(b, shift=RIGHT * 0.1) for b in bullets],
                             lag_ratio=0.3),
@@ -231,13 +294,19 @@ class Slide{idx}(Scene):
     def construct(self):
 {wm}
 {div}
-        title = SlideText({title!r}, font_size=56, color=FONT_COLOR,
-                          weight=BOLD).to_edge(UP, buff=0.55)
+        title = SlideText({title!r}, font_size={title_fs}, color=FONT_COLOR, weight=BOLD)
+        if title.width > 12.5:
+            title.scale_to_fit_width(12.5)
+        title.to_edge(UP, buff=0.55)
         self.play(Write(title), run_time=1.2)
         self.play(Create(divider), run_time=0.35)
 
         # ── equation draws in ──────────────────────────────────────
-        eq = MathTex(r"{eq}", font_size=72, color=SECONDARY)
+        try:
+            eq = MathTex(r"{eq}", font_size=72, color=SECONDARY)
+        except Exception as exc:
+            print(f"MathTex unavailable, falling back to text equation: {{exc}}")
+            eq = EquationText(r"{eq}", font_size=46, color=SECONDARY)
         eq.next_to(divider, DOWN, buff=0.85)
         self.play(Write(eq), run_time=2.0)
 
@@ -266,8 +335,10 @@ class Slide{idx}(Scene):
     def construct(self):
 {wm}
 {div}
-        title = SlideText({title!r}, font_size=56, color=FONT_COLOR,
-                          weight=BOLD).to_edge(UP, buff=0.55)
+        title = SlideText({title!r}, font_size={title_fs}, color=FONT_COLOR, weight=BOLD)
+        if title.width > 12.5:
+            title.scale_to_fit_width(12.5)
+        title.to_edge(UP, buff=0.55)
         self.play(Write(title), run_time=1.2)
         self.play(Create(divider), run_time=0.35)
 
@@ -315,7 +386,7 @@ def _default_font_file() -> str:
 # Scene code builder
 # ---------------------------------------------------------------------------
 
-def _build_scene_code(slide: dict, idx: int, cfg: RendererConfig) -> str:
+def _build_scene_code(slide: dict, idx: int, cfg: RendererConfig, total_slides: int = 1) -> str:
     layout = slide.get("layout", "title_bullets")
     title  = slide.get("title", "")
     hold   = slide.get("duration_hint") or 1.0  # compositor overrides this
@@ -326,12 +397,26 @@ def _build_scene_code(slide: dict, idx: int, cfg: RendererConfig) -> str:
         font_name=cfg.font_family,
         font_file=cfg.font_file or _default_font_file(),
     )
-    wm  = _WATERMARK
+    wm  = _WATERMARK.format(slide_num_1=idx + 1, total_slides=total_slides)
     div = _DIVIDER
 
-    # --- bullet items string (shared by multiple layouts) ---
+    # Adaptive title font size: shorter titles get larger text
+    title_len = len(title)
+    title_fs = 56 if title_len <= 30 else (50 if title_len <= 45 else 44)
+
+    # Adaptive bullet font and spacing based on count
     raw_bullets = slide.get("bullets", [])[:8]
-    bullet_items = "\n".join(_bullet_item(b, 32, "FONT_COLOR") for b in raw_bullets)
+    n_bullets = len(raw_bullets)
+    if n_bullets <= 3:
+        bullet_font_size, bullet_buff = 32, 0.42
+    elif n_bullets <= 5:
+        bullet_font_size, bullet_buff = 30, 0.36
+    elif n_bullets <= 7:
+        bullet_font_size, bullet_buff = 27, 0.28
+    else:
+        bullet_font_size, bullet_buff = 24, 0.20
+
+    bullet_items = "\n".join(_bullet_item(b, bullet_font_size, "FONT_COLOR") for b in raw_bullets)
     if not bullet_items:
         bullet_items = "            # no bullets"
 
@@ -339,16 +424,21 @@ def _build_scene_code(slide: dict, idx: int, cfg: RendererConfig) -> str:
         body = _SECTION_BREAK.format(idx=idx, wm=wm, title=title, hold=hold)
 
     elif layout == "title_only":
-        body = _TITLE_ONLY.format(idx=idx, wm=wm, div=div, title=title, hold=hold)
+        body = _TITLE_ONLY.format(idx=idx, wm=wm, div=div, title=title,
+                                  title_fs=title_fs, hold=hold)
 
     elif layout == "concept":
         raw_concepts = slide.get("concepts", [])[:5]
+        n_concepts = len(raw_concepts)
+        concept_buff = 0.42 if n_concepts <= 3 else 0.32
         concept_items = "\n".join(_concept_item(c) for c in raw_concepts)
         if not concept_items:
             concept_items = "            # no concepts"
         body = _CONCEPT.format(
             idx=idx, wm=wm, div=div, title=title,
+            title_fs=title_fs,
             concept_items=concept_items,
+            concept_buff=concept_buff,
             bullet_items=bullet_items,
             clag=cfg.concept_lag, hold=hold,
         )
@@ -357,12 +447,14 @@ def _build_scene_code(slide: dict, idx: int, cfg: RendererConfig) -> str:
         eq = slide.get("equation", r"f(x) = x^2")
         body = _EQUATION.format(
             idx=idx, wm=wm, div=div, title=title,
+            title_fs=title_fs,
             eq=eq, bullet_items=bullet_items, hold=hold,
         )
 
     elif layout == "code":
         body = _CODE.format(
             idx=idx, wm=wm, div=div, title=title,
+            title_fs=title_fs,
             code=slide.get("code", "# no code"),
             lang=slide.get("code_language", "python"),
             hold=hold,
@@ -371,7 +463,9 @@ def _build_scene_code(slide: dict, idx: int, cfg: RendererConfig) -> str:
     else:  # title_bullets (default)
         body = _TITLE_BULLETS.format(
             idx=idx, wm=wm, div=div, title=title,
+            title_fs=title_fs,
             bullet_items=bullet_items,
+            bullet_buff=bullet_buff,
             lag=cfg.bullet_lag, hold=hold,
         )
 
@@ -382,11 +476,11 @@ def _build_scene_code(slide: dict, idx: int, cfg: RendererConfig) -> str:
 # File writer & Manim runner
 # ---------------------------------------------------------------------------
 
-def _write_scene_file(slide: dict, idx: int, cfg: RendererConfig) -> Path:
+def _write_scene_file(slide: dict, idx: int, cfg: RendererConfig, total_slides: int = 1) -> Path:
     scenes_dir = Path(cfg.output_dir)
     scenes_dir.mkdir(parents=True, exist_ok=True)
     path = scenes_dir / f"slide_{idx:03d}.py"
-    path.write_text(_build_scene_code(slide, idx, cfg), encoding="utf-8")
+    path.write_text(_build_scene_code(slide, idx, cfg, total_slides=total_slides), encoding="utf-8")
     return path
 
 
@@ -431,7 +525,13 @@ def _render_scene(scene_path: Path, idx: int, cfg: RendererConfig) -> Path:
     ]
 
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True)
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
     except FileNotFoundError as exc:
         raise FileNotFoundError(
             "Unable to start Manim. Verify that the active Python interpreter can run "
@@ -514,7 +614,7 @@ def render_slides(
         title  = slide.get("title", "")[:50]
         print(f"[slide_renderer] {idx:03d} — {layout:<15} {title!r}")
 
-        scene_path = _write_scene_file(slide, idx, cfg)
+        scene_path = _write_scene_file(slide, idx, cfg, total_slides=len(slides))
         mp4_path   = _render_scene(scene_path, idx, cfg)
         rendered.append(mp4_path)
         print(f"[slide_renderer] {idx:03d} — ✓ {mp4_path}")
